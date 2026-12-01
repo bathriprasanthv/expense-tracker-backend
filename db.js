@@ -1,27 +1,40 @@
+
 const mysql = require('mysql2');
+const fs = require('fs');
+const path = require('path');
 require('dotenv').config();
 
-// Create a connection pool (better than single connection - handles multiple requests)
+// Enable SSL for cloud database connections
+const sslConfig = process.env.DB_SSL === 'true'
+  ? {
+      ca: fs.readFileSync(
+        path.join(__dirname, 'certs', 'isrgrootx1.pem')
+      ),
+      rejectUnauthorized: true
+    }
+  : undefined;
+
+// Create MySQL connection pool
 const pool = mysql.createPool({
   host: process.env.DB_HOST || 'localhost',
   port: Number(process.env.DB_PORT) || 3306,
   user: process.env.DB_USER || 'root',
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'digital_asset_tracker',
+  ssl: sslConfig,
   waitForConnections: true,
   connectionLimit: 10,
-  queueLimit: 0,
+  queueLimit: 0
 });
 
-// Convert pool to use promises so we can use async/await
+// Enable async/await
 const db = pool.promise();
 
-// Schema initialization helper - ensures tables and columns exist without data loss
+// Initialize database tables
 db.initDatabase = async () => {
-  // Test connection
   await db.execute('SELECT 1');
 
-  // 1. Users table
+  // Users table
   await db.execute(`
     CREATE TABLE IF NOT EXISTS users (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -32,7 +45,7 @@ db.initDatabase = async () => {
     )
   `);
 
-  // 2. Financial records table
+  // Financial records table
   await db.execute(`
     CREATE TABLE IF NOT EXISTS financial_records (
       id INT AUTO_INCREMENT PRIMARY KEY,
@@ -53,23 +66,23 @@ db.initDatabase = async () => {
     )
   `);
 
-  // Safe check for missing columns if table already existed previously
-  try {
-    const [cols] = await db.execute(`
-      SELECT COLUMN_NAME
-      FROM INFORMATION_SCHEMA.COLUMNS
-      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'financial_records' AND COLUMN_NAME = 'savings_account_value'
-    `, [process.env.DB_NAME || 'digital_asset_tracker']);
+  // Check for missing column
+  const [cols] = await db.execute(`
+    SELECT COLUMN_NAME
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = ?
+    AND TABLE_NAME = 'financial_records'
+    AND COLUMN_NAME = 'savings_account_value'
+  `, [process.env.DB_NAME || 'digital_asset_tracker']);
 
-    if (cols.length === 0) {
-      await db.execute(`
-        ALTER TABLE financial_records
-        ADD COLUMN savings_account_value DECIMAL(12, 2) DEFAULT 0.00
-      `);
-    }
-  } catch (e) {
-    console.warn('Note on schema column check:', e.message);
+  if (cols.length === 0) {
+    await db.execute(`
+      ALTER TABLE financial_records
+      ADD COLUMN savings_account_value DECIMAL(12, 2) DEFAULT 0.00
+    `);
   }
+
+  console.log('Database connected and tables initialized successfully');
 };
 
 module.exports = db;
