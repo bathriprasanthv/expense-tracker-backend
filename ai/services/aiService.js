@@ -7,7 +7,7 @@ const { buildSystemPrompt } = require('../prompts/systemPrompt');
 const { generateFallbackResponse } = require('../utils/fallbackAssistant');
 const conversationService = require('./conversationService');
 
-const DISCONNECTED_BANNER = 'AI is not connected. Add AI_API_KEY in .env.';
+const DISCONNECTED_BANNER = 'AI is not connected. Configure your AI provider API key in .env.';
 
 const PROVIDERS = {
   openai: openaiProvider,
@@ -16,15 +16,21 @@ const PROVIDERS = {
 };
 
 function getProviderConfig() {
-  const provider = String(process.env.AI_PROVIDER || 'openai').trim().toLowerCase();
-  const apiKey = process.env.AI_API_KEY || process.env.GEMINI_API_KEY || '';
+  const envTrim = (val) => String(val || '').trim();
+  const provider = envTrim(process.env.AI_PROVIDER || 'openai').toLowerCase();
+  const keyByProvider = {
+    openai: envTrim(process.env.OPENAI_API_KEY) || envTrim(process.env.AI_API_KEY),
+    anthropic: envTrim(process.env.ANTHROPIC_API_KEY) || envTrim(process.env.AI_API_KEY),
+    gemini: envTrim(process.env.GEMINI_API_KEY),
+  };
+  const apiKey = keyByProvider[provider] || '';
   const defaultModels = {
     openai: 'gpt-4o-mini',
     anthropic: 'claude-3-5-sonnet-latest',
-    gemini: 'gemini-2.0-flash',
+    gemini: 'gemini-3.5-flash-lite',
   };
-  const model = process.env.AI_MODEL || defaultModels[provider] || defaultModels.openai;
-  return { provider, apiKey: String(apiKey).trim(), model };
+  const model = envTrim(process.env.AI_MODEL) || defaultModels[provider] || defaultModels.openai;
+  return { provider, apiKey, model };
 }
 
 /**
